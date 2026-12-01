@@ -116,6 +116,15 @@ The installer adds a small Python daemon as a runit service. It:
 
 It has no dependency on a desktop environment or libinput bindings.
 
+### 2.6 Missing regulatory database and HDA runtime power save
+
+Post-repair scan findings:
+
+- `cfg80211` logged `failed to load regulatory.db`; the `wireless-regdb` package was not installed.
+- `/sys/module/snd_hda_intel/parameters/power_save` was `1`, which can stop the codec after idle and is a known trap on these machines.
+- Bluetooth logged `BCM: firmware Patch file not found` for `brcm/BCM.hcd`. On BCM4350C0 this is cosmetic: the chip runs from internal ROM, and BlueZ showed a powered controller with normal profiles. Installing a generic `BCM.hcd` can break Bluetooth, so no patch file is installed.
+- `iTCO_wdt` and DMAR messages are benign firmware quirks.
+
 ## 3. Design decisions
 
 ### 3.1 One script, explicit model detection
@@ -207,7 +216,7 @@ A runit service is used instead of a desktop autostart entry because Void’s mi
 3. Detect kernel, RAM, root filesystem, bootloader, initramfs generator, and session manager.
 4. Install required packages.
 5. Create a timestamped backup in `/root/macbook12-fix-backup-*`.
-6. Install the CS4208 audio driver and WirePlumber soft-mixer config.
+6. Install the CS4208 audio driver and WirePlumber soft-mixer config; disable HDA runtime power save and install `wireless-regdb`.
 7. Install the model-specific FaceTimeHD driver and Apple firmware.
 8. Install the keyboard-backlight hotkey daemon as a runit service.
 9. Configure the swapfile, resume parameters, initramfs, sleep hooks, and lid action.
@@ -230,9 +239,11 @@ modinfo -F filename snd_hda_codec_cs420x
 wpctl status
 speaker-test -c2 -t wav -l1
 amixer -c0
+cat /sys/module/snd_hda_intel/parameters/power_save
+iw reg get | head
 ```
 
-Expected driver path is under `/lib/modules/<kernel>/.../extra/` or `updates/dkms/`.
+Expected driver path is under `/lib/modules/<kernel>/.../extra/` or `updates/dkms/`. Expected `power_save` is `0`.
 
 Camera:
 

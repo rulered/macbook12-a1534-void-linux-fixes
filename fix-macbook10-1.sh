@@ -170,7 +170,7 @@ detect_environment() {
 
 install_packages() {
   log "Installing packages"
-  local pkgs=(bash curl dkms gcc make git xz patch zstd bsdtar 7zip e2fsprogs v4l-utils)
+  local pkgs=(bash curl dkms gcc make git xz patch zstd bsdtar 7zip e2fsprogs v4l-utils wireless-regdb)
   xbps-install -y -S "${pkgs[@]}"
   xbps-install -y -S unrar || xbps-install -y -S unar || true
   [[ "$ROOT_FSTYPE" == "btrfs" ]] && xbps-install -y -S btrfs-progs || true
@@ -217,6 +217,14 @@ monitor.alsa.rules = [
 ]
 EOF
   log "WirePlumber soft-mixer configured for $card_name"
+}
+
+tune_audio_and_regulatory() {
+  log "Disabling HDA runtime power save and installing regulatory database"
+  printf 'options snd_hda_intel power_save=0\n' > /etc/modprobe.d/macbook12-audio-power.conf
+  install -d -m 0755 /etc/tlp.d
+  printf 'SOUND_POWER_SAVE_ON_AC=0\nSOUND_POWER_SAVE_ON_BAT=0\n' > /etc/tlp.d/50-macbook12.conf
+  echo 0 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true
 }
 
 apply_kernel7_compat() {
@@ -744,6 +752,7 @@ install_packages
 make_backup
 install -d -m 0755 "$WORKDIR"
 install_audio
+tune_audio_and_regulatory
 install_camera
 install_keyboard_backlight
 configure_hibernate

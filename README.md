@@ -84,7 +84,12 @@ Both models blacklist the conflicting in-tree `bdc_pci` driver and use the verif
 - Installs `leifliddy/macbook12-audio-driver` at commit `bd8bf06`.
 - Builds via DKMS for the running kernel and all installed kernels with headers.
 - Adds a WirePlumber soft-mixer rule for the detected ALSA card.
+- Disables HDA runtime power saving in modprobe.d and TLP so sound does not die after idle.
 - Saves ALSA mixer state once after reboot via a one-time runit service.
+
+### Wireless regulatory database
+
+- Installs `wireless-regdb` so `regulatory.db` is available to `cfg80211`.
 
 ### Camera
 
