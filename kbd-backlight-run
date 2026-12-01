@@ -1,0 +1,5 @@
+#!/bin/sh
+# runit service for Apple SPI keyboard backlight hotkeys.
+exec >>/var/log/macbook-kbd-backlight.log 2>&1
+exec 2>&1
+exec /usr/bin/python3 /usr/lib/macbook-kbd-backlight/kbd_backlight.py

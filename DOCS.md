@@ -94,6 +94,28 @@ Relevant references:
 - <https://docs.voidlinux.org/config/services/index.html>
 - <https://docs.voidlinux.org/config/kernel.html>
 
+### 2.4 Keyboard backlight and F5/F6 keys did nothing
+
+Observed:
+
+- `/sys/class/leds/spi::kbd_backlight` existed with `max_brightness=255`.
+- Writing `128` to `brightness` visibly lit the keyboard.
+- `libinput debug-events` showed correct `KEY_KBDILLUMDOWN` (229) and `KEY_KBDILLUMUP` (230) events from `Apple SPI Keyboard`.
+
+Root cause: the firmware/driver side was fine. Nothing in this Void + niri session translated those evdev key codes into writes to the sysfs LED. Desktop environments such as GNOME/KDE normally provide that mapping; this minimal stack does not.
+
+### 2.5 Keyboard-backlight daemon
+
+The installer adds a small Python daemon as a runit service. It:
+
+1. finds the `Apple SPI Keyboard` event node from `/proc/bus/input/devices`,
+2. reads raw evdev events,
+3. maps down/up/toggle key codes to brightness changes,
+4. writes to `/sys/class/leds/spi::kbd_backlight/brightness`,
+5. saves and restores the last brightness under `/var/lib/macbook-kbd-backlight/`.
+
+It has no dependency on a desktop environment or libinput bindings.
+
 ## 3. Design decisions
 
 ### 3.1 One script, explicit model detection
@@ -174,6 +196,10 @@ The hooks are installed under the detected session manager:
 
 The audio driver is intentionally not unloaded: PR #62 restores the CS4208 amplifiers on S4 resume.
 
+### 3.6 Keyboard backlight as a runit service
+
+A runit service is used instead of a desktop autostart entry because Void’s minimal niri session has no GNOME/KDE-style keyboard illumination handler. The daemon is root-owned so it can write the sysfs LED, but it reads only input events and writes only the brightness file.
+
 ## 4. Script flow
 
 1. Re-exec with `sudo`.
@@ -183,9 +209,10 @@ The audio driver is intentionally not unloaded: PR #62 restores the CS4208 ampli
 5. Create a timestamped backup in `/root/macbook12-fix-backup-*`.
 6. Install the CS4208 audio driver and WirePlumber soft-mixer config.
 7. Install the model-specific FaceTimeHD driver and Apple firmware.
-8. Configure the swapfile, resume parameters, initramfs, sleep hooks, and lid action.
-9. Install a one-time post-boot runit helper that saves ALSA state and writes verification output.
-10. Print the reboot instruction.
+8. Install the keyboard-backlight hotkey daemon as a runit service.
+9. Configure the swapfile, resume parameters, initramfs, sleep hooks, and lid action.
+10. Install a one-time post-boot runit helper that saves ALSA state and writes verification output.
+11. Print the reboot instruction.
 
 ## 5. Verification
 
@@ -229,6 +256,17 @@ Expected sensor:
 sensor ids 0005/9774
 ```
 
+Keyboard backlight:
+
+```sh
+sv status macbook-kbd-backlight
+cat /sys/class/leds/spi::kbd_backlight/brightness
+cat /var/lib/macbook-kbd-backlight/brightness
+cat /var/log/macbook-kbd-backlight.log
+```
+
+Press F5/F6 and confirm the brightness value changes by 32 per press.
+
 Hibernate:
 
 ```sh
@@ -269,6 +307,14 @@ Wake with the power button. If the session returns and `uptime` did not reset, r
 - For MacBook9,1, verify `blacklist bdc_pci` is active.
 - For MacBook10,1, verify the neron82 patch was applied to the pinned 805d8654 tree.
 
+### Keyboard backlight keys do nothing
+
+- Verify the service is running: `sudo sv status macbook-kbd-backlight`.
+- Check `/var/log/macbook-kbd-backlight.log` for a `listening on /dev/input/eventN` line.
+- Confirm the keys are seen with `libinput debug-events --device /dev/input/eventN`.
+- Confirm `/sys/class/leds/spi::kbd_backlight/brightness` can be written manually.
+- If `bdc_pci` claims the keyboard device, verify the blacklist is active and reboot.
+
 ### Hibernate does not resume
 
 - Check `/var/log/macbook-hibernate.log` for pre/post hooks.
@@ -301,8 +347,13 @@ To restore configuration:
 2. Remove `/swapfile` from `/etc/fstab` and disable swap if no longer wanted.
 3. Remove `/etc/dracut.conf.d/90-hibernate.conf` or the mkinitcpio resume hook.
 4. Remove the sleep and logind drop-ins.
-5. Regenerate bootloader config and initramfs.
-6. Reboot.
+5. Disable and remove the keyboard-backlight service:
+   ```sh
+   sudo rm /var/service/macbook-kbd-backlight
+   sudo rm -rf /etc/sv/macbook-kbd-backlight /usr/lib/macbook-kbd-backlight
+   ```
+6. Regenerate bootloader config and initramfs.
+7. Reboot.
 
 ## 8. Legal note
 

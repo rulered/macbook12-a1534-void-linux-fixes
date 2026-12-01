@@ -9,6 +9,7 @@ It repairs:
 
 - internal speakers (CS4208),
 - FaceTimeHD camera,
+- keyboard backlight and its F5/F6 hotkeys,
 - lid-close hibernate with working resume,
 - RAM-aware swapfile and hibernation image sizing.
 
@@ -91,6 +92,14 @@ Both models blacklist the conflicting in-tree `bdc_pci` driver and use the verif
 - Downloads Apple Boot Camp ESD from Apple’s CDN, verifies SHA-256, extracts `firmware.bin` and `1675_01XX.dat`, verifies both SHA-256 values, and installs them locally.
 - Configures `facetimehd` to load at boot.
 
+### Keyboard backlight
+
+- Detects the `spi::kbd_backlight` LED device.
+- Listens for `KEY_KBDILLUMDOWN` / `KEY_KBDILLUMUP` from the Apple SPI keyboard.
+- Maps F5/F6 to brightness steps of 32/255.
+- Supports toggle events and restores the last brightness after reboot.
+- Runs as the `macbook-kbd-backlight` runit service.
+
 ### Hibernate
 
 - Creates a RAM-sized swapfile plus 512 MiB.
@@ -129,3 +138,4 @@ Restore configuration files from the backup directory, then regenerate the bootl
 
 - Installer and post-boot log: `/var/log/macbook12-fix.log`
 - Hibernate hook log: `/var/log/macbook-hibernate.log`
+- Keyboard backlight service log: `/var/log/macbook-kbd-backlight.log`
